@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Literal
 from fastapi import FastAPI, Header, HTTPException, Security, Depends
+from fastapi.responses import FileResponse
 from fastapi.security.api_key import APIKeyHeader
 from pydantic import BaseModel, Field
 
@@ -65,9 +66,8 @@ class TransferRequest(BaseModel):
 
 # --- Endpoints ---
 @app.get("/")
-def health_check():
-    return {"status": "online", "service": "AfriPay Connect API", "track": "EAG-03"}
-
+def serve_app():
+    return FileResponse("statics/index.html")
 @app.post("/api/v1/transfer", dependencies=[Depends(verify_api_key)])
 def process_transfer(
     payload: TransferRequest,
