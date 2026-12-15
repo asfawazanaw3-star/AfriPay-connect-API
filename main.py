@@ -68,6 +68,7 @@ class TransferRequest(BaseModel):
 @app.get("/")
 def serve_app():
     return FileResponse("statics/index.html")
+
 @app.post("/api/v1/transfer", dependencies=[Depends(verify_api_key)])
 def process_transfer(
     payload: TransferRequest,
