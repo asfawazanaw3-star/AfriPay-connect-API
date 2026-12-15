@@ -3,10 +3,10 @@ from main import app
 
 client = TestClient(app)
 
-def test_health_check():
+def test_serve_web_app():
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json()["status"] == "online"
+    assert "AfriPay Connect" in response.text
 
 def test_transfer_and_revenue_split():
     headers = {"X-API-Key": "kama-eag-03-secret-key", "idempotency-key": "test-tx-100"}
