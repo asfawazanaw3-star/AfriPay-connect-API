@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AfriPay Connect | Pan-African Payment App</title>
+    <script src="https://tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 min-h-screen flex justify-center">
+    <div class="w-full max-w-md bg-white shadow-xl min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="bg-emerald-700 text-white p-5 rounded-b-3xl shadow-md">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">AfriPay Connect</h1>
+                    <p class="text-xs text-emerald-100">Ethiopian Airlines Track (EAG-03)</p>
+                </div>
+                <span class="bg-amber-400 text-slate-900 text-xs font-bold px-2.5 py-1 rounded-full">KAMA MVP</span>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="p-5 flex-1 space-y-5">
+            <!-- Transfer Card -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 shadow-sm">
+                <h2 class="text-sm font-bold text-slate-700 mb-3">Send Cross-Border Payment</h2>
+                <form id="transferForm" class="space-y-3">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs text-slate-500">From Currency</label>
+                            <select id="senderCurrency" class="w-full mt-1 p-2.5 bg-white border rounded-xl text-sm font-medium">
+                                <option value="ETB">ETB (Ethiopia)</option>
+                                <option value="KES">KES (Kenya)</option>
+                                <option value="NGN">NGN (Nigeria)</option>
+                                <option value="USD">USD (Dollar)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-500">To Currency</label>
+                            <select id="receiverCurrency" class="w-full mt-1 p-2.5 bg-white border rounded-xl text-sm font-medium">
+                                <option value="KES">KES (Kenya)</option>
+                                <option value="ETB">ETB (Ethiopia)</option>
+                                <option value="NGN">NGN (Nigeria)</option>
+                                <option value="USD">USD (Dollar)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-xs text-slate-500">Amount</label>
+                        <input type="number" id="amount" value="5000" min="1" required
+                            class="w-full mt-1 p-2.5 bg-white border rounded-xl text-sm font-bold">
+                    </div>
+
+                    <div>
+                        <label class="text-xs text-slate-500">Merchant / Airline Reference</label>
+                        <input type="text" id="merchantRef" value="ET-CARGO-2026" required
+                            class="w-full mt-1 p-2.5 bg-white border rounded-xl text-sm">
+                    </div>
+
+                    <button type="submit" id="submitBtn"
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow transition">
+                        Send & Split Revenue
+                    </button>
+                </form>
+            </div>
+
+            <!-- Result Box -->
+            <div id="resultBox" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-xs space-y-1.5">
+                <p class="font-bold text-emerald-800 text-sm" id="resStatus">Transaction Settled!</p>
+                <p class="text-slate-700" id="resSettled"></p>
+                <p class="text-slate-700" id="resEag"></p>
+                <p class="text-slate-700" id="resAfripay"></p>
+            </div>
+
+            <!-- Recent Transactions -->
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="text-sm font-bold text-slate-700">Recent Ledger</h3>
+                    <button onclick="loadTransactions()" class="text-xs text-emerald-700 font-semibold">Refresh</button>
+                </div>
+                <div id="txList" class="space-y-2 text-xs text-slate-600">
+                    <p class="text-slate-400 italic">No transactions yet...</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API_KEY = "kama-eag-03-secret-key";
+
+        document.getElementById("transferForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("submitBtn");
+            btn.textContent = "Processing...";
+            btn.disabled = true;
+
+            const payload = {
+                sender_currency: document.getElementById("senderCurrency").value,
+                receiver_currency: document.getElementById("receiverCurrency").value,
+                amount: parseFloat(document.getElementById("amount").value),
+                merchant_reference: document.getElementById("merchantRef").value
+            };
+
+            try {
+                const res = await fetch("/api/v1/transfer", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-API-Key": API_KEY,
+                        "idempotency-key": "app-" + Date.now()
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    document.getElementById("resultBox").classList.remove("hidden");
+                    document.getElementById("resSettled").textContent = `Settled: ${data.settlement.settled} (Rate: ${data.settlement.exchange_rate})`;
+                    document.getElementById("resEag").textContent = `Ethiopian Airlines (35%): ${data.revenue_split.ethiopian_airlines_35_pct}`;
+                    document.getElementById("resAfripay").textContent = `AfriPay Connect (65%): ${data.revenue_split.afripay_connect_65_pct}`;
+                    loadTransactions();
+                } else {
+                    alert(data.detail || "Transfer failed");
+                }
+            } catch (err) {
+                alert("Network error. Make sure server is running.");
+            } finally {
+                btn.textContent = "Send & Split Revenue";
+                btn.disabled = false;
+            }
+        });
+
+        async function loadTransactions() {
+            try {
+                const res = await fetch("/api/v1/transactions", {
+                    headers: { "X-API-Key": API_KEY }
+                });
+                const data = await res.json();
+                const list = document.getElementById("txList");
+                if (data.transactions && data.transactions.length > 0) {
+                    list.innerHTML = data.transactions.slice(0, 5).map(tx => `
+                        <div class="bg-white border p-3 rounded-xl flex justify-between items-center shadow-sm">
+                            <div>
+                                <p class="font-bold text-slate-800">${tx.source_amount} ${tx.sender_currency} → ${tx.settled_amount} ${tx.receiver_currency}</p>
+                                <p class="text-[11px] text-slate-400">${tx.transaction_id}</p>
+                            </div>
+                            <span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-semibold">${tx.status}</span>
+                        </div>
+                    `).join("");
+                }
+            } catch (e) {}
+        }
+        loadTransactions();
+    </script>
+</body>
+</html>
