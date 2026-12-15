@@ -11,3 +11,19 @@ AfriPay Connect is a unified Pan-African Payment Orchestration REST API built wi
 - **Cross-Border Payment Processing (`POST /api/v1/transfer`):** Automated currency conversion and local-to-local settlement simulation.
 - **Automated Revenue Split:** Calculates the 2% transaction fee and splits revenue between Ethiopian Airlines Group (35%) and AfriPay Connect (65%).
 - **Persistent SQLite Ledger (`GET /api/v1/transactions`):** Stores and retrieves all cross-border payment records.
+## Quick Start & Testing
+
+1. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. **Start the API server:**
+   ```bash
+   uvicorn main:app --reload
+   ```
+
+3. **Test via Interactive Docs:**
+   Open `http://127.0.0` in your browser.
+   - Click **Authorize** and enter the demo API key: `kama-eag-03-secret-key`
+   - Test `POST /api/v1/transfer` with any unique string in the `idempotency-key` header (e.g., `tx-001`).
