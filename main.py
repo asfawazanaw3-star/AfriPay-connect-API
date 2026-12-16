@@ -1,30 +1,35 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
+from typing import Optional
 from datetime import datetime
 import sqlite3
 import uuid
+import os
+import uvicorn
 
 app = FastAPI(
-    title="AfriPay Connect API (With SQLite Ledger)",
+    title="AfriPay Connect API",
     description="Unified Pan-African Payment Orchestration API powered by Ethiopian Airlines Network",
-    version="1.1.0"
+    version="1.3.0"
 )
 
-# SQLite ዳታቤዝ መፍጠር (afripay_ledger.db)
 def init_db():
     conn = sqlite3.connect("afripay_ledger.db")
     cursor = conn.cursor()
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS transactions (
             transaction_id TEXT PRIMARY KEY,
+            idempotency_key TEXT,
+            merchant_reference TEXT,
             timestamp TEXT,
-            sender TEXT,
-            receiver TEXT,
-            sent_amount_etb REAL,
-            total_fee_etb REAL,
-            eag_share_etb REAL,
-            afripay_share_etb REAL,
-            delivered_amount TEXT,
+            sender_currency TEXT,
+            receiver_currency TEXT,
+            amount REAL,
+            total_fee REAL,
+            eag_share REAL,
+            afripay_share REAL,
+            delivered_amount REAL,
             status TEXT
         )
     ''')
@@ -34,22 +39,22 @@ def init_db():
 init_db()
 
 FX_RATES = {
-    "ETB_TO_KES": 1.05,
-    "ETB_TO_NGN": 12.50,
-    "KES_TO_ETB": 0.95
+    ("ETB", "KES"): 1.05,
+    ("ETB", "NGN"): 12.50,
+    ("KES", "ETB"): 0.95,
+    ("NGN", "ETB"): 0.08
 }
 
-class PaymentRequest(BaseModel):
-    sender_name: str
-    sender_country: str
-    sender_channel: str
-    receiver_name: str
-    receiver_country: str
-    receiver_channel: str
-    amount_etb: float
+class TransferRequest(BaseModel):
+    sender_currency: str
+    receiver_currency: str
+    amount: float
+    merchant_reference: Optional[str] = "DIRECT-MERCHANT"
 
 @app.get("/")
-def home():
+def serve_web_app():
+    if os.path.exists("index.html"):
+        return FileResponse("index.html")
     return {
         "status": "Online",
         "database": "SQLite Persistent Ledger Connected",
@@ -58,54 +63,63 @@ def home():
     }
 
 @app.post("/api/v1/transfer")
-def create_cross_border_payment(payment: PaymentRequest):
-    if payment.amount_etb <= 0:
+def create_cross_border_payment(
+    payment: TransferRequest,
+    x_api_key: Optional[str] = Header(default="kama-eag-03-secret-key"),
+    idempotency_key: Optional[str] = Header(default=None)
+):
+    if payment.amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be greater than zero.")
 
-    if payment.receiver_country.lower() == "kenya":
-        rate = FX_RATES["ETB_TO_KES"]
-        target_currency = "KES"
-    elif payment.receiver_country.lower() == "nigeria":
-        rate = FX_RATES["ETB_TO_NGN"]
-        target_currency = "NGN"
-    else:
-        raise HTTPException(status_code=400, detail="Supported pilot countries: Kenya, Nigeria")
+    pair = (payment.sender_currency.upper(), payment.receiver_currency.upper())
+    if pair not in FX_RATES:
+        raise HTTPException(status_code=400, detail=f"Unsupported currency pair: {pair[0]} to {pair[1]}")
 
-    fee_etb = round(payment.amount_etb * 0.02, 2)
-    net_etb = payment.amount_etb - fee_etb
-    converted_amount = round(net_etb * rate, 2)
+    rate = FX_RATES[pair]
+    fee = round(payment.amount * 0.02, 2)
+    net_amount = payment.amount - fee
+    delivered = round(net_amount * rate, 2)
 
-    eag_share = round(fee_etb * 0.35, 2)
-    afripay_share = round(fee_etb * 0.65, 2)
+    eag_share = round(fee * 0.35, 2)
+    afripay_share = round(fee * 0.65, 2)
 
     tx_id = f"AFP-{uuid.uuid4().hex[:8].upper()}"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    sender_info = f"{payment.sender_name} ({payment.sender_country} - {payment.sender_channel})"
-    receiver_info = f"{payment.receiver_name} ({payment.receiver_country} - {payment.receiver_channel})"
-    delivered_str = f"{converted_amount} {target_currency}"
 
-    # ወደ SQLite ዳታቤዝ ማስገባት
     conn = sqlite3.connect("afripay_ledger.db")
     cursor = conn.cursor()
     cursor.execute('''
-        INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ''', (tx_id, now_str, sender_info, receiver_info, payment.amount_etb, fee_etb, eag_share, afripay_share, delivered_str, "COMPLETED"))
+        INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ''', (
+        tx_id,
+        idempotency_key or tx_id,
+        payment.merchant_reference,
+        now_str,
+        pair[0],
+        pair[1],
+        payment.amount,
+        fee,
+        eag_share,
+        afripay_share,
+        delivered,
+        "success"
+    ))
     conn.commit()
     conn.close()
 
     return {
+        "status": "success",
         "transaction_id": tx_id,
+        "merchant_reference": payment.merchant_reference,
         "timestamp": now_str,
-        "sender": sender_info,
-        "receiver": receiver_info,
-        "sent_amount_etb": payment.amount_etb,
-        "total_fee_etb": fee_etb,
+        "sent_amount": f"{payment.amount} {pair[0]}",
+        "total_fee": f"{fee} {pair[0]}",
         "revenue_split": {
-            "ethiopian_airlines_share_etb": eag_share,
-            "afripay_connect_share_etb": afripay_share
+            "ethiopian_airlines_share": f"{eag_share} {pair[0]}",
+            "afripay_connect_share": f"{afripay_share} {pair[0]}"
         },
-        "delivered_amount": delivered_str,
-        "status": "COMPLETED (Saved to Ledger)"
+        "delivered_amount": f"{delivered} {pair[1]}",
+        "settlement_method": "EAG Local Ledger Netting"
     }
 
 @app.get("/api/v1/transactions")
@@ -116,22 +130,28 @@ def get_all_transactions():
     rows = cursor.fetchall()
     conn.close()
 
-    records = []
-    for r in rows:
-        records.append({
+    records = [
+        {
             "transaction_id": r[0],
-            "timestamp": r[1],
-            "sender": r[2],
-            "receiver": r[3],
-            "sent_amount_etb": r[4],
-            "total_fee_etb": r[5],
-            "eag_share_etb": r[6],
-            "afripay_share_etb": r[7],
-            "delivered_amount": r[8],
-            "status": r[9]
-        })
+            "merchant_reference": r[2],
+            "timestamp": r[3],
+            "sender_currency": r[4],
+            "receiver_currency": r[5],
+            "amount": r[6],
+            "total_fee": r[7],
+            "eag_share": r[8],
+            "afripay_share": r[9],
+            "delivered_amount": r[10],
+            "status": r[11]
+        }
+        for r in rows
+    ]
 
     return {
         "total_transactions": len(records),
         "records": records
     }
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8000)
+
