@@ -11,7 +11,7 @@ import uvicorn
 app = FastAPI(
     title="Wahid API — Unified Pan-African Payment Network",
     description="One API, One Africa: Unified Pan-African Payment Orchestration powered by Ethiopian Airlines Network",
-    version="1.4.1"
+    version="1.4.2"
 )
 
 def init_db():
