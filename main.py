@@ -9,13 +9,13 @@ import os
 import uvicorn
 
 app = FastAPI(
-    title="AfriPay Connect API",
-    description="Unified Pan-African Payment Orchestration API powered by Ethiopian Airlines Network",
-    version="1.3.0"
+    title="Wahid API — Unified Pan-African Payment Network",
+    description="One API, One Africa: Unified Pan-African Payment Orchestration powered by Ethiopian Airlines Network",
+    version="1.4.0"
 )
 
 def init_db():
-    conn = sqlite3.connect("afripay_ledger.db")
+    conn = sqlite3.connect("wahid_ledger.db")
     cursor = conn.cursor()
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS transactions (
@@ -28,7 +28,7 @@ def init_db():
             amount REAL,
             total_fee REAL,
             eag_share REAL,
-            afripay_share REAL,
+            wahid_share REAL,
             delivered_amount REAL,
             status TEXT
         )
@@ -57,8 +57,8 @@ def serve_web_app():
         return FileResponse("index.html")
     return {
         "status": "Online",
+        "brand": "Wahid (ዋሕድ) — One API, One Africa",
         "database": "SQLite Persistent Ledger Connected",
-        "platform": "AfriPay Connect Pan-African API",
         "partner_infrastructure": "Ethiopian Airlines Group (EAG) Continental Rails"
     }
 
@@ -81,12 +81,12 @@ def create_cross_border_payment(
     delivered = round(net_amount * rate, 2)
 
     eag_share = round(fee * 0.35, 2)
-    afripay_share = round(fee * 0.65, 2)
+    wahid_share = round(fee * 0.65, 2)
 
-    tx_id = f"AFP-{uuid.uuid4().hex[:8].upper()}"
+    tx_id = f"WHD-{uuid.uuid4().hex[:8].upper()}"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    conn = sqlite3.connect("afripay_ledger.db")
+    conn = sqlite3.connect("wahid_ledger.db")
     cursor = conn.cursor()
     cursor.execute('''
         INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -100,7 +100,7 @@ def create_cross_border_payment(
         payment.amount,
         fee,
         eag_share,
-        afripay_share,
+        wahid_share,
         delivered,
         "success"
     ))
@@ -109,6 +109,7 @@ def create_cross_border_payment(
 
     return {
         "status": "success",
+        "platform": "Wahid Pan-African API",
         "transaction_id": tx_id,
         "merchant_reference": payment.merchant_reference,
         "timestamp": now_str,
@@ -116,7 +117,7 @@ def create_cross_border_payment(
         "total_fee": f"{fee} {pair[0]}",
         "revenue_split": {
             "ethiopian_airlines_share": f"{eag_share} {pair[0]}",
-            "afripay_connect_share": f"{afripay_share} {pair[0]}"
+            "wahid_share": f"{wahid_share} {pair[0]}"
         },
         "delivered_amount": f"{delivered} {pair[1]}",
         "settlement_method": "EAG Local Ledger Netting"
@@ -124,7 +125,7 @@ def create_cross_border_payment(
 
 @app.get("/api/v1/transactions")
 def get_all_transactions():
-    conn = sqlite3.connect("afripay_ledger.db")
+    conn = sqlite3.connect("wahid_ledger.db")
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM transactions")
     rows = cursor.fetchall()
@@ -140,7 +141,7 @@ def get_all_transactions():
             "amount": r[6],
             "total_fee": r[7],
             "eag_share": r[8],
-            "afripay_share": r[9],
+            "wahid_share": r[9],
             "delivered_amount": r[10],
             "status": r[11]
         }
@@ -148,10 +149,10 @@ def get_all_transactions():
     ]
 
     return {
+        "brand": "Wahid (ዋሕድ)",
         "total_transactions": len(records),
         "records": records
     }
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=8000)
-
