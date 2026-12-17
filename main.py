@@ -11,11 +11,11 @@ import uvicorn
 app = FastAPI(
     title="Wahid API — Unified Pan-African Payment Network",
     description="One API, One Africa: Unified Pan-African Payment Orchestration powered by Ethiopian Airlines Network",
-    version="1.4.0"
+    version="1.4.1"
 )
 
 def init_db():
-    conn = sqlite3.connect("wahid_ledger.db")
+    conn = sqlite3.connect("afripay_ledger.db")
     cursor = conn.cursor()
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS transactions (
@@ -28,7 +28,7 @@ def init_db():
             amount REAL,
             total_fee REAL,
             eag_share REAL,
-            wahid_share REAL,
+            afripay_share REAL,
             delivered_amount REAL,
             status TEXT
         )
@@ -86,7 +86,7 @@ def create_cross_border_payment(
     tx_id = f"WHD-{uuid.uuid4().hex[:8].upper()}"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    conn = sqlite3.connect("wahid_ledger.db")
+    conn = sqlite3.connect("afripay_ledger.db")
     cursor = conn.cursor()
     cursor.execute('''
         INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -117,7 +117,7 @@ def create_cross_border_payment(
         "total_fee": f"{fee} {pair[0]}",
         "revenue_split": {
             "ethiopian_airlines_share": f"{eag_share} {pair[0]}",
-            "wahid_share": f"{wahid_share} {pair[0]}"
+            "afripay_connect_share": f"{wahid_share} {pair[0]}"
         },
         "delivered_amount": f"{delivered} {pair[1]}",
         "settlement_method": "EAG Local Ledger Netting"
@@ -125,7 +125,7 @@ def create_cross_border_payment(
 
 @app.get("/api/v1/transactions")
 def get_all_transactions():
-    conn = sqlite3.connect("wahid_ledger.db")
+    conn = sqlite3.connect("afripay_ledger.db")
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM transactions")
     rows = cursor.fetchall()
@@ -141,7 +141,7 @@ def get_all_transactions():
             "amount": r[6],
             "total_fee": r[7],
             "eag_share": r[8],
-            "wahid_share": r[9],
+            "afripay_share": r[9],
             "delivered_amount": r[10],
             "status": r[11]
         }
